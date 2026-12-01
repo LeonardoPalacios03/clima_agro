@@ -34,7 +34,9 @@ def resumen_anual(dfc):
 
 def _kpi(nombre, valor, ref, unidad, mayor_es_mejor, decimales=0, ref_txt="promedio 10 años previos"):
     dif = valor - ref
-    pct = (dif / abs(ref) * 100) if ref not in (0, None) and abs(ref) > 1e-9 else None
+    # El porcentaje solo se informa con referencia positiva: sobre una referencia nula o negativa
+    # (por ejemplo, un balance en déficit) el cociente cambia de signo y no tiene lectura.
+    pct = (dif / ref * 100) if ref is not None and ref > 0 else None
     favorable = (dif >= 0) if mayor_es_mejor else (dif <= 0)
     if abs(dif) < 10 ** (-decimales) / 2:
         estado, flecha = "neutro", "="
