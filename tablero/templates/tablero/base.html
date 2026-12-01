@@ -43,6 +43,17 @@
   footer { max-width:1180px; margin:0 auto; padding:0 24px 32px; font-size:.82rem; color:var(--tinta2); }
   footer .traza { background:var(--sup); border:1px solid var(--borde); border-radius:10px; padding:12px 16px; }
   footer code { word-break:break-all; font-size:.75rem; }
+  figure.mapa { margin-bottom:14px; }
+  .tabla-mapa { margin-top:10px; font-size:.88rem; }
+  .tabla-mapa summary { cursor:pointer; color:var(--azul); font-weight:600; }
+  .tabla-mapa table { border-collapse:collapse; width:100%; margin-top:8px; }
+  .tabla-mapa th, .tabla-mapa td { padding:5px 10px; border-bottom:1px solid var(--borde); text-align:left; }
+  .tabla-mapa thead th { color:var(--tinta2); font-weight:600; }
+  .tabla-mapa td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .tabla-mapa tr.seleccionada { background:#eaf2fc; font-weight:700; }
+  .tabla-mapa .nota { color:var(--tinta2); font-size:.8rem; margin:6px 0 0; }
+  .insignia { display:inline-block; margin-left:6px; background:var(--azul); color:#fff; border-radius:999px;
+              padding:1px 8px; font-size:.7rem; font-weight:700; vertical-align:middle; }
   a { color:var(--azul); }
   @media (max-width:560px){ .graficos{ grid-template-columns:1fr; } }
 </style>
@@ -52,8 +63,8 @@
   <h1>Clima para el agro chileno</h1>
   <p class="sub">Lluvia, balance hídrico y heladas en zonas agrícolas de Atacama a Los Lagos · datos de Open-Meteo consultados en línea</p>
   <nav class="tabs" aria-label="Niveles de lectura">
-    <a href="/?zona={{ zona }}&anio={{ anio }}" {% if vista == "general" %}aria-current="page"{% endif %}>1 · Vista general</a>
-    <a href="/detalle/?zona={{ zona }}&anio={{ anio }}" {% if vista == "detalle" %}aria-current="page"{% endif %}>2 · Vista de detalle</a>
+    <a href="/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}" {% if vista == "general" %}aria-current="page"{% endif %}>1 · Vista general</a>
+    <a href="/detalle/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}" {% if vista == "detalle" %}aria-current="page"{% endif %}>2 · Vista de detalle <span class="insignia">mapa nuevo</span></a>
   </nav>
 </header>
 <main>

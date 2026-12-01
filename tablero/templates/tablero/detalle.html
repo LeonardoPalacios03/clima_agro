@@ -9,6 +9,38 @@
   {% include "tablero/_filtros.html" %}
 </div>
 {% if parcial %}<div class="aviso">El año {{ anio }} está en curso: los cortes usan el tramo <strong>{{ periodo_txt }}</strong>.</div>{% endif %}
+<figure class="mapa">
+  <p class="pregunta"><span>{{ mapa.id }}</span>{{ mapa.pregunta }}</p>
+  {% if sin_contorno %}<div class="aviso">No fue posible cargar el contorno de Chile: las zonas se muestran sobre ejes de latitud y longitud.</div>{% endif %}
+  <img src="data:image/png;base64,{{ mapa.img }}" alt="{{ mapa.pregunta }}">
+  <figcaption>{{ mapa.lectura }}</figcaption>
+  <details class="tabla-mapa">
+    <summary>Ver los valores de cada zona</summary>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Zona</th>
+          <th scope="col">Región</th>
+          <th scope="col">{{ anio }} ({{ tabla_mapa.unidad_valor }})</th>
+          <th scope="col">Promedio {{ anio_ref_desde }}–{{ anio_ref_hasta }} ({{ tabla_mapa.unidad_valor }})</th>
+          <th scope="col">Diferencia ({{ tabla_mapa.unidad }})</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in tabla_mapa.filas %}
+        <tr{% if f.seleccionada %} class="seleccionada"{% endif %}>
+          <th scope="row">{{ f.nombre }}</th>
+          <td>{{ f.region }}</td>
+          <td class="num">{{ f.valor }}</td>
+          <td class="num">{{ f.referencia }}</td>
+          <td class="num">{{ f.diferencia }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="nota">Período comparado en cada zona: {{ periodo_txt }}.</p>
+  </details>
+</figure>
 <section class="graficos">
   {% for g in graficos %}
   <figure>
@@ -18,5 +50,5 @@
   </figure>
   {% endfor %}
 </section>
-<p style="margin-top:16px"><a href="/?zona={{ zona }}&anio={{ anio }}">← Volver a la vista general</a></p>
+<p style="margin-top:16px"><a href="/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}">← Volver a la vista general</a></p>
 {% endblock %}

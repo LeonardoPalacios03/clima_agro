@@ -9,5 +9,14 @@
       {% for a in anios %}<option value="{{ a }}" {% if a == anio %}selected{% endif %}>{{ a }}</option>{% endfor %}
     </select>
   </label>
+  {% if vista == "detalle" %}
+  <label>Variable del mapa
+    <select name="variable">
+      {% for vid, v in variables_mapa.items %}<option value="{{ vid }}" {% if vid == variable %}selected{% endif %}>{{ v.etiqueta }}</option>{% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <input type="hidden" name="variable" value="{{ variable }}">
+  {% endif %}
   <button type="submit">Aplicar</button>
 </form>

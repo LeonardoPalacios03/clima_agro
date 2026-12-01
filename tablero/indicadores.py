@@ -100,6 +100,16 @@ def calcular_kpis(resumen, anio):
     ]
 
 
+def formato_numero(x, decimales=0, signo=False):
+    """Número con punto de miles y coma decimal; 's/d' si no hay dato."""
+    if x is None or pd.isna(x):
+        return "s/d"
+    if round(x, decimales) == 0:
+        x, signo = 0.0, False
+    txt = f"{x:{'+' if signo else ''},.{decimales}f}"
+    return txt.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
 def anomalias_zonas(df_zonas, anio):
     """Anomalía del año elegido en cada zona respecto del promedio de sus propios 10 años previos.
 

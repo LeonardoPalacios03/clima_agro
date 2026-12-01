@@ -1,6 +1,7 @@
 """Gráficos generados en el servidor con matplotlib (PNG en base64)."""
 import base64
 import io
+import math
 import os
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
@@ -11,9 +12,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+from matplotlib.patches import Polygon
 
 from .datos import ZONAS
-from .indicadores import MESES
+from .indicadores import MESES, formato_numero
 
 # Paleta: azul = año seleccionado, gris = historia; divergente rojo (seco) / gris / azul (húmedo).
 AZUL = "#2a78d6"
@@ -22,6 +24,8 @@ GRIS_OSC = "#52514e"
 TINTA = "#0b0b0b"
 ROJO = "#d03b3b"
 SUPERFICIE = "#fcfcfb"
+MAR = "#dcebf5"
+VECINOS = "#e9e8e3"
 DIVERGENTE = LinearSegmentedColormap.from_list(
     "seco_humedo", ["#b8322f", "#e98a7f", "#f0efec", "#86b6ef", "#1c5cab"])
 
@@ -142,28 +146,92 @@ def heatmap_anomalias(tabla_mensual, anio):
     return _png(fig)
 
 
-def comparacion_zonas(df_zonas, zona_sel):
-    """G5 · Zonas: precipitación (x) vs. temperatura media (y); tamaño = días con helada."""
-    g = df_zonas.groupby("zona").agg(precip=("precip", "sum"), tmed=("tmed", "mean"),
-                                     heladas=("tmin", lambda s: int((s <= 0).sum())))
-    g = g.loc[[z for z in ZONAS if z in g.index]]
-    g["heladas"] = g["heladas"].astype(int)
-    tam = 40 + g["heladas"] * 6
-    fig, ax = plt.subplots(figsize=(7.2, 4.4))
-    colores = [AZUL if z == zona_sel else GRIS for z in g.index]
-    ax.scatter(g["precip"], g["tmed"], s=tam, c=colores, edgecolors=SUPERFICIE, linewidths=2, zorder=3)
-    for z, fila in g.iterrows():
-        ax.annotate(f"{ZONAS[z]['nombre']} · {int(fila['heladas'])} d", (fila["precip"], fila["tmed"]),
-                    xytext=(7, 4), textcoords="offset points", fontsize=8.5,
-                    color=TINTA, fontweight="bold" if z == zona_sel else "normal")
-    ax.set_xlabel("Precipitación acumulada del período (mm)")
-    ax.set_ylabel("Temperatura media (°C)")
-    ax.set_title("¿Dónde está más seco, más cálido o con más heladas?")
-    for h in (0, 20, 60):
-        ax.scatter([], [], s=40 + h * 6, color=GRIS, label=f"{h} días con helada")
-    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8, labelspacing=1.4, borderpad=0.8,
-              title="Tamaño del punto", title_fontsize=8)
-    ax.margins(x=0.18, y=0.15)
+def mapa_zonas(anom, variable, zona_sel, contorno, info):
+    """M1 · Mapa de puntos por zona y barras de detalle con la anomalía de la variable elegida.
+
+    Cada zona se dibuja como un punto en su ubicación real y no como una región rellena,
+    porque el dato representa una celda de reanálisis y no a toda la región administrativa.
+    El color usa una escala divergente centrada en 0: rojo = desfavorable, azul = favorable.
+    """
+    zonas = [z for z in ZONAS if z in anom.index]
+    valores = anom.loc[zonas, variable].astype(float).values
+    finitos = valores[np.isfinite(valores)]
+    lim = max(np.abs(finitos).max() if finitos.size else 1.0, 1.0)
+    # En heladas un valor positivo es desfavorable, por eso la escala se invierte.
+    cmap = DIVERGENTE if info["mayor_es_mejor"] else DIVERGENTE.reversed()
+    norm = TwoSlopeNorm(0, -lim, lim)
+    colores = [cmap(norm(v)) if np.isfinite(v) else GRIS for v in valores]
+    decimales = 1 if variable == "heladas" else 0
+
+    def etiqueta_valor(v):
+        return f"{formato_numero(v, decimales, signo=True)} {info['unidad']}" if np.isfinite(v) else "s/d"
+
+    fig = plt.figure(figsize=(11.5, 6.6))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.45], wspace=0.08)
+    ax_mapa = fig.add_subplot(gs[0])
+    ax_bar = fig.add_subplot(gs[1])
+
+    # Panel izquierdo: mapa.
+    if contorno:
+        ax_mapa.set_facecolor(MAR)
+        for codigo, anillos in contorno.items():
+            es_chile = codigo == "CHL"
+            for anillo in anillos:
+                ax_mapa.add_patch(Polygon(anillo, closed=True, facecolor="white" if es_chile else VECINOS,
+                                          edgecolor="#9c9b93" if es_chile else "#c3c2b7",
+                                          linewidth=0.8 if es_chile else 0.5, zorder=1 if es_chile else 0))
+        ax_mapa.text(-67.2, -30.0, "ARGENTINA", color="#a9a89f", fontsize=8, ha="center",
+                     rotation=90, zorder=1)
+        ax_mapa.text(-75.6, -32.5, "OCÉANO PACÍFICO", color="#7fa3bf", fontsize=8, ha="center",
+                     rotation=90, zorder=1)
+        ax_mapa.grid(False)
+        ax_mapa.set_xticks([])
+        ax_mapa.set_yticks([])
+        for s in ax_mapa.spines.values():
+            s.set_visible(True)
+            s.set_color("#c3c2b7")
+    else:
+        ax_mapa.set_xlabel("Longitud (°)")
+        ax_mapa.set_ylabel("Latitud (°)")
+    lons = [ZONAS[z]["lon"] for z in zonas]
+    lats = [ZONAS[z]["lat"] for z in zonas]
+    bordes = [TINTA if z == zona_sel else "white" for z in zonas]
+    ax_mapa.scatter(lons, lats, s=150, c=colores, edgecolors=bordes,
+                    linewidths=[2.2 if z == zona_sel else 1.2 for z in zonas], zorder=3)
+    for z, lon, lat in zip(zonas, lons, lats):
+        ax_mapa.annotate(ZONAS[z]["nombre"], (lon, lat), xytext=(9, 0), textcoords="offset points",
+                         va="center", fontsize=8.5, color=TINTA, zorder=4,
+                         fontweight="bold" if z == zona_sel else "normal")
+    ax_mapa.set_xlim(-76.5, -66.5)
+    ax_mapa.set_ylim(-42.3, -25.8)
+    ax_mapa.set_aspect(1 / math.cos(math.radians(34)))
+    ax_mapa.set_title("Ubicación de cada zona", loc="left")
+
+    # Panel derecho: barras de norte a sur con el valor escrito.
+    y = np.arange(len(zonas))
+    alto = np.where(np.isfinite(valores), valores, 0)
+    ax_bar.barh(y, alto, color=colores, height=0.62, zorder=2,
+                edgecolor=[TINTA if z == zona_sel else "none" for z in zonas],
+                linewidth=[1.6 if z == zona_sel else 0 for z in zonas])
+    ax_bar.axvline(0, color=GRIS_OSC, lw=1, zorder=3)
+    desplazamiento = lim * 0.03
+    for yi, v, z in zip(y, valores, zonas):
+        x = v if np.isfinite(v) else 0
+        ax_bar.text(x + (desplazamiento if x >= 0 else -desplazamiento), yi, etiqueta_valor(v),
+                    va="center", ha="left" if x >= 0 else "right", fontsize=8.5, color=TINTA,
+                    fontweight="bold" if z == zona_sel else "normal")
+    ax_bar.set_yticks(y, [ZONAS[z]["nombre"] for z in zonas])
+    for etiqueta, z in zip(ax_bar.get_yticklabels(), zonas):
+        if z == zona_sel:
+            etiqueta.set_fontweight("bold")
+            etiqueta.set_color(TINTA)
+    ax_bar.invert_yaxis()
+    ax_bar.set_xlim(-lim * 1.35, lim * 1.35)
+    ax_bar.grid(axis="y", visible=False)
+    ax_bar.set_xlabel(f"Diferencia frente al promedio de la misma zona ({info['unidad']}) · "
+                      "rojo = desfavorable, azul = favorable")
+    ax_bar.set_title("De norte a sur", loc="left")
+    fig.suptitle(info["titulo"], x=0.125, ha="left", fontsize=12, fontweight="bold", color=TINTA)
     return _png(fig)
 
 

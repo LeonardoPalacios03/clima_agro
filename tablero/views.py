@@ -1,14 +1,17 @@
 from django.shortcuts import render
 from django.utils import timezone
 
-from . import datos, graficos
+from . import datos, geo, graficos
 from . import indicadores as ind
 
 FMT_FECHA = "%d-%m-%Y"
+VARIABLE_POR_DEFECTO = "precip"
+PREGUNTA_MAPA = ("¿En qué zonas agrícolas el año viene más seco, con menos agua disponible "
+                 "o con más heladas que lo normal para esa misma zona?")
 
 
 def _filtros(request):
-    """Lee y valida los filtros de la URL (?zona=...&anio=...)."""
+    """Lee y valida los filtros de la URL (?zona=...&anio=...&variable=...)."""
     anios = datos.anios_disponibles()
     zona = request.GET.get("zona", datos.ZONA_POR_DEFECTO)
     if zona not in datos.ZONAS:
@@ -19,11 +22,14 @@ def _filtros(request):
         anio = anios[0]
     if anio not in anios:
         anio = anios[0]
-    return zona, anio, anios
+    variable = request.GET.get("variable", VARIABLE_POR_DEFECTO)
+    if variable not in ind.VARIABLES_MAPA:
+        variable = VARIABLE_POR_DEFECTO
+    return zona, anio, anios, variable
 
 
 def _contexto_base(request, vista):
-    zona, anio, anios = _filtros(request)
+    zona, anio, anios, variable = _filtros(request)
     df, url_zona = datos.serie_zona(zona, anio)
     dfc, corte = ind.periodo_comparable(df, anio)
     if corte is None:
@@ -37,6 +43,8 @@ def _contexto_base(request, vista):
         "zona_info": datos.ZONAS[zona],
         "anio": anio,
         "anios": anios,
+        "variable": variable,
+        "variables_mapa": ind.VARIABLES_MAPA,
         "parcial": parcial,
         "periodo_txt": f"01-01 al {corte.strftime('%d-%m')} de cada año",
         "datos_desde": df["fecha"].min().strftime(FMT_FECHA),
@@ -78,23 +86,48 @@ def vista_general(request):
     return render(request, "tablero/general.html", ctx)
 
 
+def _tabla_mapa(anom, variable, zona_sel):
+    """Filas de la tabla que acompaña al mapa: valor del año, referencia y diferencia por zona."""
+    info = ind.VARIABLES_MAPA[variable]
+    dec_ref = 1 if variable == "heladas" else 0
+    filas = []
+    for zid in anom.index:
+        filas.append({
+            "nombre": datos.ZONAS[zid]["nombre"],
+            "region": datos.ZONAS[zid]["region"],
+            "valor": ind.formato_numero(anom.loc[zid, f"{variable}_valor"]),
+            "referencia": ind.formato_numero(anom.loc[zid, f"{variable}_ref"], dec_ref),
+            "diferencia": ind.formato_numero(anom.loc[zid, variable], dec_ref, signo=True),
+            "seleccionada": zid == zona_sel,
+        })
+    return {"unidad": info["unidad"], "unidad_valor": info["unidad_valor"], "filas": filas}
+
+
 def vista_detalle(request):
-    """Nivel 2 · ¿Dónde o cuándo ocurre? Cortes por mes, año y zona."""
+    """Nivel 2 · ¿Dónde o cuándo ocurre? Mapa de zonas y cortes por mes y año."""
     try:
         ctx, dfc, resumen = _contexto_base(request, "detalle")
         df_zonas, url_zonas = datos.serie_todas_las_zonas(ctx["anio"])
     except datos.ErrorAPI as exc:
         return _error(request, "detalle", exc)
-    anio, zona = ctx["anio"], ctx["zona"]
+    anio, zona, variable = ctx["anio"], ctx["zona"], ctx["variable"]
+    info = ind.VARIABLES_MAPA[variable]
     ctx["fuentes"].append(url_zonas)
+    anom = ind.anomalias_zonas(df_zonas, anio)
+    contorno = geo.contorno()
+    ctx["sin_contorno"] = contorno is None
+    ctx["mapa"] = {
+        "id": "M1", "pregunta": PREGUNTA_MAPA,
+        "lectura": (f"{info['explica']} Cada zona se compara solo con su propia historia, en el mismo tramo del año. "
+                    "Rojo = desfavorable; azul = favorable; la zona elegida va con borde negro."),
+        "img": graficos.mapa_zonas(anom, variable, zona, contorno, info),
+    }
+    ctx["tabla_mapa"] = _tabla_mapa(anom, variable, zona)
     tabla = ind.mensual(dfc)
     ctx["graficos"] = [
         {"id": "G4", "pregunta": "¿En qué meses y años se concentraron los déficits y excesos de lluvia?",
          "lectura": "Rojo = llovió menos que el promedio del mes; azul = más. El año elegido va recuadrado.",
          "img": graficos.heatmap_anomalias(tabla, anio)},
-        {"id": "G5", "pregunta": "¿En qué zonas agrícolas el año viene más seco, más cálido o con más heladas?",
-         "lectura": "Cada punto es una zona: eje X lluvia acumulada, eje Y temperatura media, tamaño = días con helada. La zona elegida va en azul.",
-         "img": graficos.comparacion_zonas(df_zonas, zona)},
         {"id": "G6", "pregunta": "¿En qué meses se concentra el riesgo de helada?",
          "lectura": "Cada caja muestra cómo se repartieron las mínimas diarias del mes; el número de arriba cuenta los días bajo 0 °C.",
          "img": graficos.distribucion_tmin(dfc, anio)},
