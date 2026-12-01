@@ -6,6 +6,9 @@ from . import indicadores as ind
 
 FMT_FECHA = "%d-%m-%Y"
 VARIABLE_POR_DEFECTO = "precip"
+PROPUESTA_VALOR = ("Sepa en un minuto si su zona viene más seca o con más heladas que lo normal para ella, "
+                   "y en qué otras zonas agrícolas del país está pasando lo mismo, para decidir a tiempo "
+                   "riego y protección contra heladas.")
 PREGUNTA_MAPA = ("¿En qué zonas agrícolas el año viene más seco, con menos agua disponible "
                  "o con más heladas que lo normal para esa misma zona?")
 
@@ -38,6 +41,7 @@ def _contexto_base(request, vista):
     parcial = not (corte.month == 12 and corte.day == 31)
     ctx = {
         "vista": vista,
+        "propuesta_valor": PROPUESTA_VALOR,
         "zonas": datos.ZONAS,
         "zona": zona,
         "zona_info": datos.ZONAS[zona],
@@ -60,6 +64,7 @@ def _contexto_base(request, vista):
 
 def _error(request, vista, exc):
     return render(request, "tablero/error.html", {"vista": vista, "mensaje": str(exc),
+                                                  "propuesta_valor": PROPUESTA_VALOR,
                                                   "api_docs": datos.API_DOCS}, status=503)
 
 

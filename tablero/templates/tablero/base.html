@@ -11,7 +11,9 @@
   body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--tinta); background:var(--plano); }
   header { background:var(--sup); border-bottom:1px solid var(--borde); padding:18px 24px 0; }
   h1 { margin:0; font-size:1.35rem; }
-  .sub { color:var(--tinta2); margin:4px 0 14px; font-size:.95rem; }
+  .sub { color:var(--tinta2); margin:4px 0 6px; font-size:.95rem; }
+  .propuesta { margin:0 0 14px; max-width:860px; font-size:.95rem; color:var(--tinta);
+               border-left:3px solid var(--azul); padding:2px 0 2px 10px; }
   nav.tabs { display:flex; gap:4px; }
   nav.tabs a { padding:10px 18px; text-decoration:none; color:var(--tinta2); border:1px solid transparent;
                border-bottom:none; border-radius:8px 8px 0 0; font-weight:600; }
@@ -62,6 +64,7 @@
 <header>
   <h1>Clima para el agro chileno</h1>
   <p class="sub">Lluvia, balance hídrico y heladas en zonas agrícolas de Atacama a Los Lagos · datos de Open-Meteo consultados en línea</p>
+  {% if propuesta_valor %}<p class="propuesta">{{ propuesta_valor }}</p>{% endif %}
   <nav class="tabs" aria-label="Niveles de lectura">
     <a href="/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}" {% if vista == "general" %}aria-current="page"{% endif %}>1 · Vista general</a>
     <a href="/detalle/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}" {% if vista == "detalle" %}aria-current="page"{% endif %}>2 · Vista de detalle <span class="insignia">mapa nuevo</span></a>
