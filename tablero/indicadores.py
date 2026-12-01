@@ -1,7 +1,38 @@
-"""Período comparable y cálculo de los tres KPI."""
+"""Período comparable, cálculo de los tres KPI y anomalías por zona."""
 import pandas as pd
 
+from .datos import ANIOS_HISTORIA
+
 MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+
+# Variables que puede mostrar el mapa de zonas. "unidad" corresponde a la anomalía y
+# "unidad_valor" al valor del año y su referencia; "mayor_es_mejor" define el sentido del color.
+VARIABLES_MAPA = {
+    "precip": {
+        "etiqueta": "Lluvia",
+        "unidad": "%",
+        "unidad_valor": "mm",
+        "mayor_es_mejor": True,
+        "titulo": "Lluvia acumulada frente al promedio de cada zona",
+        "explica": "Porcentaje sobre (+) o bajo (−) la lluvia promedio de la misma zona en los 10 años previos.",
+    },
+    "balance": {
+        "etiqueta": "Balance hídrico",
+        "unidad": "mm",
+        "unidad_valor": "mm",
+        "mayor_es_mejor": True,
+        "titulo": "Balance hídrico (P − ET0) frente al promedio de cada zona",
+        "explica": "Milímetros de agua disponible sobre (+) o bajo (−) el balance promedio de la misma zona en los 10 años previos.",
+    },
+    "heladas": {
+        "etiqueta": "Heladas",
+        "unidad": "días",
+        "unidad_valor": "días",
+        "mayor_es_mejor": False,
+        "titulo": "Días con helada frente al promedio de cada zona",
+        "explica": "Días con helada más (+) o menos (−) que el promedio de la misma zona en los 10 años previos.",
+    },
+}
 
 
 def periodo_comparable(df, anio):
@@ -67,6 +98,42 @@ def calcular_kpis(resumen, anio):
         _kpi("Días con helada (T mín ≤ 0 °C)", actual["heladas"], hist["heladas"].mean(), "días", False,
              decimales=0),
     ]
+
+
+def anomalias_zonas(df_zonas, anio):
+    """Anomalía del año elegido en cada zona respecto del promedio de sus propios 10 años previos.
+
+    Cada zona se compara solo con su historia y en su período comparable, de modo que
+    el resultado indica si el año es inusual para esa zona y no cuál zona es más seca que otra.
+    Lluvia se expresa en % sobre o bajo el promedio; balance y heladas, como diferencia absoluta.
+    """
+    filas = {}
+    for zona, df in df_zonas.groupby("zona", sort=False):
+        dfc, corte = periodo_comparable(df, anio)
+        if corte is None:
+            continue
+        g = dfc.groupby("anio")
+        anual = pd.DataFrame({
+            "precip": g["precip"].sum(min_count=1),
+            "balance": g["balance"].sum(min_count=1),
+            "heladas": g["tmin"].apply(lambda s: int((s <= 0).sum())),
+        })
+        hist = anual.loc[(anual.index >= anio - ANIOS_HISTORIA) & (anual.index < anio)]
+        fila = {}
+        for var in VARIABLES_MAPA:
+            valor = anual.loc[anio, var]
+            ref = hist[var].mean()
+            if var == "precip":
+                anom = (valor - ref) / ref * 100 if ref > 0 else float("nan")
+            else:
+                anom = valor - ref
+            fila[var] = anom
+            fila[f"{var}_valor"] = valor
+            fila[f"{var}_ref"] = ref
+        filas[zona] = fila
+    resultado = pd.DataFrame.from_dict(filas, orient="index").astype(float)
+    resultado.index.name = "zona"
+    return resultado
 
 
 def mensual(dfc):
