@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -5,6 +6,15 @@ from . import datos, geo, graficos
 from . import indicadores as ind
 
 FMT_FECHA = "%d-%m-%Y"
+COLUMNAS_CSV = {
+    "fecha": "fecha",
+    "precip": "precipitacion_mm",
+    "tmed": "temperatura_media_c",
+    "tmin": "temperatura_minima_c",
+    "tmax": "temperatura_maxima_c",
+    "et0": "evapotranspiracion_et0_mm",
+    "balance": "balance_hidrico_mm",
+}
 VARIABLE_POR_DEFECTO = "precip"
 PROPUESTA_VALOR = ("Sepa en un minuto si su zona viene más seca o con más heladas que lo normal para ella, "
                    "y en qué otras zonas agrícolas del país está pasando lo mismo, para decidir a tiempo "
@@ -138,3 +148,33 @@ def vista_detalle(request):
          "img": graficos.distribucion_tmin(dfc, anio)},
     ]
     return render(request, "tablero/detalle.html", ctx)
+
+
+def descargar_csv(request):
+    """Datos diarios del período comparable de la zona y año elegidos, en CSV.
+
+    Usa separador ";" y coma decimal para que Excel en configuración regional chilena lo abra
+    en columnas, y BOM UTF-8 para que respete las tildes. Las dos primeras líneas indican
+    la fuente y el período, de modo que el archivo conserve su trazabilidad fuera del tablero.
+    """
+    zona, anio, _, _ = _filtros(request)
+    try:
+        df, url_zona = datos.serie_zona(zona, anio)
+    except datos.ErrorAPI as exc:
+        return _error(request, "general", exc)
+    dfc, corte = ind.periodo_comparable(df, anio)
+    if corte is None:
+        return _error(request, "general", datos.ErrorAPI(f"Open-Meteo no devolvió datos para {anio}."))
+    z = datos.ZONAS[zona]
+    encabezado = (
+        f"Fuente: Open-Meteo Historical Weather API (reanálisis ERA5 / ERA5-Land), licencia CC BY 4.0. "
+        f"URL consultada: {url_zona}\n"
+        f"Período: 01-01 al {corte.strftime('%d-%m')} de cada año, {anio - datos.ANIOS_HISTORIA} a {anio}. "
+        f"Zona: {z['nombre']} ({z['region']}), lat {z['lat']}, lon {z['lon']}.\n"
+    )
+    tabla = dfc[list(COLUMNAS_CSV)].rename(columns=COLUMNAS_CSV)
+    cuerpo = tabla.to_csv(sep=";", decimal=",", index=False, date_format="%Y-%m-%d",
+                          float_format="%.2f", lineterminator="\n")
+    respuesta = HttpResponse((encabezado + cuerpo).encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
+    respuesta["Content-Disposition"] = f'attachment; filename="clima_agro_{zona}_{anio}.csv"'
+    return respuesta

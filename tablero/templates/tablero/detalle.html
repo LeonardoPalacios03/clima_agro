@@ -50,5 +50,5 @@
   </figure>
   {% endfor %}
 </section>
-<p style="margin-top:16px"><a href="/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}">← Volver a la vista general</a></p>
+<p style="margin-top:16px"><a href="/descargar.csv?zona={{ zona }}&anio={{ anio }}" download>Descargar datos diarios de {{ zona_info.nombre }} (CSV)</a> · <a href="/?zona={{ zona }}&anio={{ anio }}&variable={{ variable }}">← Volver a la vista general</a></p>
 {% endblock %}
