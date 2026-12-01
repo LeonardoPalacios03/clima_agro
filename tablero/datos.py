@@ -33,6 +33,7 @@ ANIOS_HISTORIA = 10          # años previos usados como referencia
 RETRASO_DIAS = 7             # ERA5 se publica con ~5 días de retraso
 TIMEOUT_S = 20
 TTL_CACHE_S = 3 * 3600       # respeta los límites de consulta de la API
+MAX_CACHE = 60               # tope de respuestas guardadas, para acotar la memoria del proceso
 
 _cache = {}
 
@@ -65,6 +66,10 @@ def _consultar(params):
         raise ErrorAPI(f"No fue posible consultar Open-Meteo ({exc.__class__.__name__}).") from exc
     if isinstance(js, dict) and js.get("error"):
         raise ErrorAPI(f"Open-Meteo respondió con error: {js.get('reason', 'sin detalle')}")
+    # Al llegar al tope se descarta la entrada guardada hace más tiempo.
+    if clave not in _cache and len(_cache) >= MAX_CACHE:
+        mas_antigua = min(_cache, key=lambda k: _cache[k][0])
+        del _cache[mas_antigua]
     _cache[clave] = (time.time(), js)
     return js
 
